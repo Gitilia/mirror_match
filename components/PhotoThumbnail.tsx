@@ -5,7 +5,7 @@ import Image from "next/image"
 export default function PhotoThumbnail({ src, alt }: { src: string; alt: string }) {
   // Handle external URLs and local paths
   const isExternal = src.startsWith("http://") || src.startsWith("https://")
-  const isLocalUpload = src.startsWith("/uploads/")
+  const isLocalUpload = src.startsWith("/uploads/") || src.startsWith("/api/uploads/")
   
   return (
     <div className="w-full h-full relative">

@@ -26,6 +26,12 @@ import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { sendNewPhotoEmail } from "@/lib/email"
 import { logger } from "@/lib/logger"
+import {
+  detectImageFormat,
+  generateUploadFilename,
+  getUploadsDir,
+  isValidExternalPhotoUrl,
+} from "@/lib/uploads"
 import { writeFile } from "fs/promises"
 import { join } from "path"
 import { existsSync, mkdirSync } from "fs"
@@ -65,7 +71,7 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    const uploadsDir = join(process.cwd(), "public", "uploads")
+    const uploadsDir = getUploadsDir()
     if (!existsSync(uploadsDir)) {
       mkdirSync(uploadsDir, { recursive: true })
     }
@@ -115,14 +121,6 @@ export async function POST(req: NextRequest) {
       let fileHash: string | null = null
 
       if (file) {
-        // Handle file upload
-        if (!file.type.startsWith("image/")) {
-          return NextResponse.json(
-            { error: `Photo ${i + 1}: File must be an image` },
-            { status: 400 }
-          )
-        }
-
         if (file.size > 10 * 1024 * 1024) {
           return NextResponse.json(
             { error: `Photo ${i + 1}: File size must be less than 10MB` },
@@ -132,6 +130,15 @@ export async function POST(req: NextRequest) {
 
         const bytes = await file.arrayBuffer()
         const buffer = Buffer.from(bytes)
+
+        // Validate image format by magic bytes (allowlist: JPEG, PNG, WebP only)
+        const detected = detectImageFormat(buffer)
+        if (!detected) {
+          return NextResponse.json(
+            { error: `Photo ${i + 1}: Unsupported image format. Only JPEG, PNG, and WebP images are allowed.` },
+            { status: 400 }
+          )
+        }
 
         // Calculate SHA256 hash for duplicate detection
         fileHash = createHash("sha256").update(buffer).digest("hex")
@@ -149,19 +156,20 @@ export async function POST(req: NextRequest) {
           )
         }
 
-        const timestamp = Date.now()
-        const randomStr = Math.random().toString(36).substring(2, 15)
-        // Sanitize extension - only allow alphanumeric characters
-        const rawExtension = file.name.split(".").pop() || "jpg"
-        const extension = rawExtension.replace(/[^a-zA-Z0-9]/g, "").toLowerCase() || "jpg"
-        const filename = `${timestamp}-${i}-${randomStr}.${extension}`
+        const filename = generateUploadFilename(detected.ext, i)
 
-        // Filename is generated server-side (timestamp + random), safe for path.join
+        // Filename is generated server-side (timestamp + index + random + verified ext), safe for path.join
         const filepath = join(uploadsDir, filename)
         await writeFile(filepath, buffer)
 
         photoUrl = `/api/uploads/${filename}`
       } else if (url) {
+        if (!isValidExternalPhotoUrl(url)) {
+          return NextResponse.json(
+            { error: `Photo ${i + 1}: Photo URL must be a valid http or https URL` },
+            { status: 400 }
+          )
+        }
         // Handle URL upload
         photoUrl = url
 

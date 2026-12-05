@@ -3,6 +3,7 @@ import Credentials from "next-auth/providers/credentials"
 import { prisma } from "./prisma"
 import bcrypt from "bcryptjs"
 import { logger } from "./logger"
+import { isLegacyDefaultPassword } from "./admin-security"
 
 // Lazy check for NEXTAUTH_SECRET - only validate when actually needed
 // This prevents build-time errors when the secret isn't available
@@ -46,6 +47,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           })
 
           if (!user || !user.passwordHash) {
+            return null
+          }
+
+          if (user.role === "ADMIN" && (await isLegacyDefaultPassword(user.passwordHash))) {
+            logger.error("Refusing admin login: account still uses legacy default password", {
+              userId: user.id,
+              email: user.email,
+            })
             return null
           }
 

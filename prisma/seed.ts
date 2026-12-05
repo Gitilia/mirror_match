@@ -1,11 +1,16 @@
 import "dotenv/config"
 import { prisma } from "../lib/prisma"
+import { validateSeedAdminPassword } from "../lib/admin-security"
 import bcrypt from "bcryptjs"
 
 async function main() {
+  const adminEmail =
+    process.env.SEED_ADMIN_EMAIL?.trim() || "admin@mirrormatch.com"
+  const adminName = process.env.SEED_ADMIN_NAME?.trim() || "Admin"
+
   // Check if admin already exists
   const existingAdmin = await prisma.user.findUnique({
-    where: { email: "admin@mirrormatch.com" },
+    where: { email: adminEmail },
   })
 
   if (existingAdmin) {
@@ -13,23 +18,29 @@ async function main() {
     return
   }
 
-  // Create default admin user
-  const passwordHash = await bcrypt.hash("admin123", 10)
+  const adminPassword = process.env.SEED_ADMIN_PASSWORD
+  const validation = validateSeedAdminPassword(adminPassword)
+  if (!validation.valid || !adminPassword) {
+    console.error(`Error: ${validation.error}`)
+    console.error(
+      "Usage: SEED_ADMIN_PASSWORD='<strong-password>' npm run db:seed"
+    )
+    process.exit(1)
+  }
+
+  const passwordHash = await bcrypt.hash(adminPassword, 12)
 
   await prisma.user.create({
     data: {
-      name: "Admin",
-      email: "admin@mirrormatch.com",
+      name: adminName,
+      email: adminEmail,
       passwordHash,
       role: "ADMIN",
       points: 0,
     },
   })
 
-  console.log("✅ Created admin user:")
-  console.log("   Email: admin@mirrormatch.com")
-  console.log("   Password: admin123")
-  console.log("   ⚠️  Please change the password after first login!")
+  console.log(`Created initial admin user: ${adminEmail}`)
 }
 
 main()
