@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
+import { resolveManagedUploadPath } from "@/lib/uploads"
 import { unlink } from "fs/promises"
-import { join } from "path"
 import { existsSync } from "fs"
 
 // Mark this route as dynamic to prevent build-time data collection
@@ -44,19 +44,17 @@ export async function DELETE(
       where: { photoId: photoId },
     })
 
-    // Delete the photo file if it's a local upload (starts with /uploads/)
-    if (photo.url.startsWith("/uploads/")) {
-      const filepath = join(process.cwd(), "public", photo.url)
-      if (existsSync(filepath)) {
-        try {
-          await unlink(filepath)
-        } catch (error) {
-          logger.error("Failed to delete file", {
-            filepath,
-            error: error instanceof Error ? error : new Error(String(error)),
-          })
-          // Continue with database deletion even if file deletion fails
-        }
+    // Delete the photo file only if it resolves to a server-generated basename inside the upload directory
+    const filepath = resolveManagedUploadPath(photo.url)
+    if (filepath && existsSync(filepath)) {
+      try {
+        await unlink(filepath)
+      } catch (error) {
+        logger.error("Failed to delete file", {
+          filepath,
+          error: error instanceof Error ? error : new Error(String(error)),
+        })
+        // Continue with database deletion even if file deletion fails
       }
     }
 

@@ -1,57 +1,46 @@
 import { NextRequest, NextResponse } from "next/server"
+import { auth } from "@/lib/auth"
 import { logger } from "@/lib/logger"
+import {
+  getContentTypeForFilename,
+  resolveUploadFilePath,
+} from "@/lib/uploads"
 import { readFile } from "fs/promises"
-import { join } from "path"
 import { existsSync } from "fs"
 
+export const dynamic = "force-dynamic"
+
 export async function GET(
-  request: NextRequest,
+  _request: NextRequest,
   { params }: { params: Promise<{ filename: string }> }
 ) {
   let filename: string | undefined
   try {
+    const session = await auth()
+    if (!session) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    }
+
     filename = (await params).filename
-    
-    // Sanitize filename - only allow alphanumeric, dots, hyphens
-    if (!/^[a-zA-Z0-9._-]+$/.test(filename)) {
+
+    const filepath = resolveUploadFilePath(filename)
+    const contentType = getContentTypeForFilename(filename)
+    if (!filepath || !contentType) {
       return NextResponse.json({ error: "Invalid filename" }, { status: 400 })
     }
-    
-    // Get the uploads directory
-    const uploadsDir = join(process.cwd(), "public", "uploads")
-    const filepath = join(uploadsDir, filename)
-    
-    // Security: ensure file is within uploads directory (prevent path traversal)
-    if (!filepath.startsWith(uploadsDir)) {
-      return NextResponse.json({ error: "Invalid path" }, { status: 400 })
-    }
-    
-    // Check if file exists
+
     if (!existsSync(filepath)) {
-      logger.warn("File not found", {
-        filepath,
-        filename,
-        cwd: process.cwd(),
-      })
+      logger.warn("File not found", { filename })
       return NextResponse.json({ error: "File not found" }, { status: 404 })
     }
-    
-    // Read and serve the file
+
     const fileBuffer = await readFile(filepath)
-    
-    // Determine content type from extension
-    const ext = filename.split(".").pop()?.toLowerCase()
-    const contentType = 
-      ext === "jpg" || ext === "jpeg" ? "image/jpeg" :
-      ext === "png" ? "image/png" :
-      ext === "gif" ? "image/gif" :
-      ext === "webp" ? "image/webp" :
-      "application/octet-stream"
-    
+
     return new NextResponse(fileBuffer, {
       headers: {
         "Content-Type": contentType,
-        "Cache-Control": "public, max-age=31536000, immutable",
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "private, max-age=3600",
       },
     })
   } catch (error) {
