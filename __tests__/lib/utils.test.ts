@@ -1,4 +1,4 @@
-import { hashPassword, normalizeString } from '@/lib/utils'
+import { hashPassword, normalizeString, safeCallbackUrl } from '@/lib/utils'
 import bcrypt from 'bcryptjs'
 
 describe('lib/utils', () => {
@@ -60,6 +60,25 @@ describe('lib/utils', () => {
     it('should handle mixed case with spaces', () => {
       expect(normalizeString('  JOHN DOE  ')).toBe('john doe')
       expect(normalizeString('jOhN dOe')).toBe('john doe')
+    })
+  })
+
+  describe('safeCallbackUrl', () => {
+    it('should keep same-site paths', () => {
+      expect(safeCallbackUrl('/photos/12?tab=guesses')).toBe('/photos/12?tab=guesses')
+      expect(safeCallbackUrl('/')).toBe('/')
+    })
+
+    it('should fall back when missing', () => {
+      expect(safeCallbackUrl(null)).toBe('/photos')
+      expect(safeCallbackUrl('')).toBe('/photos')
+    })
+
+    it('should reject other sites', () => {
+      expect(safeCallbackUrl('https://evil.example/login')).toBe('/photos')
+      expect(safeCallbackUrl('//evil.example')).toBe('/photos')
+      expect(safeCallbackUrl('/\\evil.example')).toBe('/photos')
+      expect(safeCallbackUrl('javascript:alert(1)')).toBe('/photos')
     })
   })
 })
