@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { signIn } from "next-auth/react"
+import { safeCallbackUrl } from "@/lib/utils"
 
 export default function LoginPage() {
   const [email, setEmail] = useState("")
@@ -32,7 +33,7 @@ export default function LoginPage() {
         
         // Check if there's a callback URL in the query params
         const params = new URLSearchParams(window.location.search)
-        const callbackUrl = params.get("callbackUrl") || "/photos"
+        const callbackUrl = safeCallbackUrl(params.get("callbackUrl"))
         console.log("Redirecting to:", callbackUrl)
         
         // Small delay to ensure cookie is set
